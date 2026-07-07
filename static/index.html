@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAG NoteBook 智能笔记助手</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: #0f0f1a; color: #e0e0e0; height: 100vh; display: flex; }
+.sidebar { width: 260px; background: #1a1a2e; padding: 20px; display: flex; flex-direction: column; gap: 16px; border-right: 1px solid #2a2a3e; }
+.sidebar h2 { font-size: 16px; color: #a78bfa; margin-bottom: 4px; }
+.upload-area { border: 2px dashed #2a2a3e; border-radius: 10px; padding: 16px; text-align: center; cursor: pointer; transition: 0.2s; }
+.upload-area:hover { border-color: #a78bfa; }
+.upload-area input { display: none; }
+.upload-area p { font-size: 13px; color: #888; margin-top: 6px; }
+.mode-btn { width: 100%; padding: 10px 14px; border: 1px solid #2a2a3e; border-radius: 8px; background: transparent; color: #ccc; cursor: pointer; text-align: left; font-size: 13px; transition: 0.2s; }
+.mode-btn:hover { border-color: #a78bfa; }
+.mode-btn.active { background: #a78bfa20; border-color: #a78bfa; color: #a78bfa; }
+.mode-btn .sub { font-size: 11px; color: #666; display: block; margin-top: 2px; }
+.doc-list { font-size: 12px; max-height: 120px; overflow-y: auto; }
+.doc-item { padding: 6px 8px; border-radius: 4px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+.doc-item:hover { background: #2a2a3e; }
+.doc-item .del { color: #f87171; margin-left: 8px; opacity: 0; transition: 0.2s; }
+.doc-item:hover .del { opacity: 1; }
+.main { flex: 1; display: flex; flex-direction: column; }
+.header { padding: 16px 24px; border-bottom: 1px solid #2a2a3e; font-size: 14px; color: #888; display: flex; align-items: center; gap: 8px; }
+.header .dot { width: 8px; height: 8px; background: #4ade80; border-radius: 50%; }
+.messages { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.msg { display: flex; gap: 10px; max-width: 80%; animation: fadeIn 0.3s; }
+.msg.user { align-self: flex-end; flex-direction: row-reverse; }
+.msg.assistant { align-self: flex-start; }
+.msg .avatar { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+.msg.user .avatar { background: #7c3aed; }
+.msg.assistant .avatar { background: #374151; }
+.msg .bubble { background: #1e1e32; border-radius: 14px; padding: 12px 16px; font-size: 14px; line-height: 1.6; }
+.msg.user .bubble { background: #7c3aed30; border: 1px solid #7c3aed50; }
+.msg .sources { margin-top: 8px; font-size: 11px; color: #888; border-top: 1px solid #2a2a3e; padding-top: 8px; }
+.msg .sources summary { cursor: pointer; color: #a78bfa; }
+.msg .source-item { margin: 4px 0; padding: 4px 8px; background: #ffffff08; border-radius: 4px; }
+.input-area { padding: 16px 24px; border-top: 1px solid #2a2a3e; display: flex; gap: 10px; }
+.input-area input { flex: 1; padding: 12px 16px; border-radius: 10px; border: 1px solid #2a2a3e; background: #1a1a2e; color: #e0e0e0; font-size: 14px; outline: none; }
+.input-area input:focus { border-color: #a78bfa; }
+.input-area button { padding: 12px 24px; border-radius: 10px; background: #7c3aed; color: #fff; border: none; cursor: pointer; font-size: 14px; transition: 0.2s; }
+.input-area button:hover { background: #6d28d9; }
+.input-area button:disabled { opacity: 0.5; cursor: not-allowed; }
+.status { padding: 4px 16px; font-size: 12px; color: #a78bfa; min-height: 20px; }
+.toast { position: fixed; top: 20px; right: 20px; padding: 12px 20px; border-radius: 8px; font-size: 13px; z-index: 999; animation: fadeIn 0.3s; }
+.toast.success { background: #065f46; color: #6ee7b7; }
+.toast.error { background: #7f1d1d; color: #fca5a5; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.spin { display: inline-block; width: 14px; height: 14px; border: 2px solid #a78bfa; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 6px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <h2>RAG NoteBook</h2>
+
+  <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+    <div style="font-size:24px">📁</div>
+    <p>点击上传文档<br><small>PDF / DOCX / MD / TXT</small></p>
+    <input type="file" id="fileInput" accept=".pdf,.docx,.md,.txt" onchange="uploadFile(this)" multiple>
+  </div>
+
+  <div>
+    <p style="font-size:12px;color:#666;margin-bottom:6px">知识库文档</p>
+    <div class="doc-list" id="docList">暂无文档</div>
+  </div>
+
+  <div>
+    <p style="font-size:12px;color:#666;margin-bottom:6px">对话模式</p>
+    <button class="mode-btn active" onclick="setMode('ask')">
+      基础问答<span class="sub">检索后一次性返回答案</span>
+    </button>
+    <button class="mode-btn" onclick="setMode('stream')" style="margin-top:6px">
+      流式问答<span class="sub">实时逐字输出，体验更好</span>
+    </button>
+    <button class="mode-btn" onclick="setMode('agent')" style="margin-top:6px">
+      Agent 对话<span class="sub">自主选择工具管理知识库</span>
+    </button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="header"><span class="dot"></span> 知识库就绪 — 上传文档后即可提问</div>
+  <div class="messages" id="messages">
+    <div class="msg assistant">
+      <div class="avatar">🤖</div>
+      <div class="bubble">
+        你好！我是 RAG NoteBook 智能笔记助手。<br>
+        你可以先上传一些文档，然后向我提问。<br>
+        我支持 PDF、DOCX、MD、TXT 格式。
+      </div>
+    </div>
+  </div>
+  <div class="status" id="status"></div>
+  <div class="input-area">
+    <input type="text" id="questionInput" placeholder="输入你的问题..." onkeydown="if(event.key==='Enter') sendMessage()">
+    <button id="sendBtn" onclick="sendMessage()">发送</button>
+  </div>
+</div>
+
+<script>
+let currentMode = 'ask';
+
+function toast(msg, type='success') {
+  const t = document.createElement('div');
+  t.className = `toast ${type}`;
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+async function loadDocs() {
+  try {
+    const r = await fetch('/api/v1/documents');
+    const d = await r.json();
+    const el = document.getElementById('docList');
+    if (d.documents.length === 0) { el.innerHTML = '<p style="color:#666;font-size:12px">暂无文档</p>'; return; }
+    el.innerHTML = d.documents.map(doc =>
+      `<div class="doc-item">
+        <span>📄 ${doc.filename}</span>
+        <span class="del" onclick="event.stopPropagation();deleteDoc('${doc.id}')">✕</span>
+      </div>`
+    ).join('');
+  } catch(e) { /* ignore */ }
+}
+
+async function uploadFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const form = new FormData();
+  form.append('file', file);
+  toast('上传中...');
+  try {
+    const r = await fetch('/api/v1/documents/upload', { method: 'POST', body: form });
+    if (!r.ok) throw new Error((await r.json()).detail);
+    const d = await r.json();
+    toast(`「${d.filename}」上传成功，${d.chunk_count} 个文本块`);
+    loadDocs();
+  } catch(e) { toast(e.message, 'error'); }
+  input.value = '';
+}
+
+async function deleteDoc(id) {
+  try {
+    await fetch(`/api/v1/documents/${id}`, { method: 'DELETE' });
+    toast('已删除');
+    loadDocs();
+  } catch(e) { toast('删除失败', 'error'); }
+}
+
+function setMode(mode) {
+  currentMode = mode;
+  document.querySelectorAll('.mode-btn').forEach((b,i) => {
+    const modes = ['ask','stream','agent'];
+    b.classList.toggle('active', modes[i] === mode);
+  });
+}
+
+function addMsg(role, content) {
+  const el = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  div.innerHTML = `
+    <div class="avatar">${role === 'user' ? '👤' : '🤖'}</div>
+    <div class="bubble">${content.replace(/\n/g,'<br>')}</div>
+  `;
+  el.appendChild(div);
+  el.scrollTop = el.scrollHeight;
+  return div;
+}
+
+async function sendMessage() {
+  const input = document.getElementById('questionInput');
+  const btn = document.getElementById('sendBtn');
+  const status = document.getElementById('status');
+  const q = input.value.trim();
+  if (!q) return;
+
+  addMsg('user', q);
+  input.value = '';
+  btn.disabled = true;
+
+  if (currentMode === 'stream') {
+    await handleStream(q, status);
+  } else if (currentMode === 'agent') {
+    await handleAgent(q, status);
+  } else {
+    await handleNormal(q, status);
+  }
+
+  btn.disabled = false;
+  status.textContent = '';
+  input.focus();
+}
+
+async function handleNormal(q, status) {
+  status.innerHTML = '<span class="spin"></span>思考中...';
+  try {
+    const r = await fetch('/api/v1/qa/ask', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({question: q}),
+    });
+    const d = await r.json();
+    const div = addMsg('assistant', d.answer);
+    if (d.sources.length) addSources(div, d.sources);
+  } catch(e) { addMsg('assistant', '抱歉，请求失败：' + e.message); }
+}
+
+async function handleStream(q, status) {
+  status.innerHTML = '<span class="spin"></span>检索中...';
+  const div = addMsg('assistant', '');
+  const bubble = div.querySelector('.bubble');
+  let sourceItems = [];
+
+  try {
+    const r = await fetch('/api/v1/qa/ask/stream', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({question: q}),
+    });
+    const reader = r.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, {stream: true});
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      for (const line of lines) {
+        if (line.startsWith('event: ')) { buf = line + '\n' + buf; continue; }
+        if (!line.startsWith('data: ')) continue;
+        try {
+          const eventLine = buf.split('\n').find(l => l.startsWith('event: ')) || '';
+          const event = eventLine.replace('event: ','');
+          const data = JSON.parse(line.slice(6));
+          if (event === 'token') bubble.textContent += data.text;
+          if (event === 'done') { sourceItems = data.sources || []; status.textContent = ''; }
+          if (data.msg) status.textContent = data.msg;
+        } catch(e) {}
+        buf = '';
+      }
+    }
+    if (sourceItems.length) addSources(div, sourceItems);
+  } catch(e) { bubble.textContent = '抱歉，请求失败：' + e.message; }
+}
+
+async function handleAgent(q, status) {
+  status.innerHTML = '<span class="spin"></span>Agent 分析中...';
+  try {
+    const r = await fetch('/api/v1/qa/agent', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({question: q}),
+    });
+    const d = await r.json();
+    addMsg('assistant', d.answer);
+  } catch(e) { addMsg('assistant', '抱歉，Agent 请求失败：' + e.message); }
+}
+
+function addSources(div, sources) {
+  const bubble = div.querySelector('.bubble');
+  const html = `
+    <details class="sources">
+      <summary>📎 参考来源 (${sources.length}条)</summary>
+      ${sources.map(s => `<div class="source-item">📄 <b>${s.document_name}</b> (相关度: ${(s.score*100).toFixed(0)}%)<br>${s.content}</div>`).join('')}
+    </details>`;
+  bubble.innerHTML += html;
+}
+
+loadDocs();
+</script>
+</body>
+</html>
