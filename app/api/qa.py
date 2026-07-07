@@ -1,4 +1,4 @@
-import json
+import json as json_module
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 from app.services.retriever import retriever
@@ -25,6 +25,10 @@ RAG_PROMPT = """你是一个知识库助手。请严格基于以下提供的参�
 ## 回答"""
 
 
+async def sse_event(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json_module.dumps(data, ensure_ascii=False)}\n\n"
+
+
 @router.post("/ask", response_model=AskResponse)
 async def ask(request: AskRequest):
     sources = await retriever.retrieve(request.question)
@@ -45,4 +49,43 @@ async def ask(request: AskRequest):
     return AskResponse(
         answer=answer,
         sources=[SourceItem(**s) for s in sources],
+    )
+
+
+@router.post("/ask/stream")
+async def ask_stream(request: AskRequest):
+    async def generate():
+        yield await sse_event("thinking", {"msg": "正在检索相关知识..."})
+        sources = await retriever.retrieve(request.question)
+
+        if not sources:
+            yield await sse_event("done", {"answer": "知识库中暂无文档，请先上传一些文档。", "sources": []})
+            return
+
+        yield await sse_event("thinking", {"msg": f"检索完成，找到 {len(sources)} 条相关文档"})
+
+        context = "\n\n---\n\n".join(
+            f"[来源: {s['document_name']}]\n{s['content']}"
+            for s in sources
+        )
+
+        messages = [{"role": "user", "content": RAG_PROMPT.format(context=context, question=request.question)}]
+        yield await sse_event("thinking", {"msg": "正在生成回答..."})
+
+        async for token in llm.chat_stream(messages):
+            yield await sse_event("token", {"text": token})
+
+        source_items = []
+        for s in sources:
+            source_items.append({"document_name": s["document_name"], "content": s["content"][:200], "score": s["score"]})
+        yield await sse_event("done", {"sources": source_items})
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )

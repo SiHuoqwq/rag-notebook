@@ -43,6 +43,10 @@ async def upload_document(file: UploadFile = File(...)):
     filepath = Path(settings.upload_dir) / f"{doc_id}{suffix}"
     filepath.write_bytes(content)
 
+    # Invalidate BM25 index after upload
+    from app.services import retriever as retriever_svc
+    retriever_svc.retriever._bm25_indexed = False
+
     return DocumentUploadResponse(
         id=doc_id,
         filename=file.filename,
