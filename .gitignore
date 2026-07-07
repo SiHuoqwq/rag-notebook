@@ -1,0 +1,11 @@
+.env
+storage/*
+!storage/.gitkeep
+chroma_data/*
+!chroma_data/.gitkeep
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+dist/
+app.db
