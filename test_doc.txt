@@ -1,0 +1,1 @@
+FastAPI 是一个基于 Python 的现代 Web 框架，支持异步处理和自动生成 API 文档。RAG（Retrieval-Augmented Generation）是检索增强生成技术，它通过将用户问题与知识库进行语义匹配，找到相关文档片段后交给大语言模型生成答案。LangChain 提供了构建 RAG 应用的完整工具链，包括文档加载、文本分割、向量化和检索等功能模块。DeepSeek 是深度求索公司开发的大语言模型，性价比极高。

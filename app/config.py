@@ -8,8 +8,8 @@ class Settings(BaseSettings):
     chroma_persist_dir: str = "./chroma_data"
     upload_dir: str = "./storage"
 
-    embedding_model: str = "deepseek-chat"
-    embedding_dim: int = 4096
+    embedding_model: str = "BAAI/bge-small-zh-v1.5"
+    embedding_dim: int = 512
 
     chunk_size: int = 500
     chunk_overlap: int = 50

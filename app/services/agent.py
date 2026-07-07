@@ -96,7 +96,7 @@ class AgentService:
         resp = await client.post(
             "/v1/chat/completions",
             json={
-                "model": "deepseek-chat",
+                "model": self.llm.model,
                 "messages": formatted,
                 "temperature": 0.7,
                 "tools": tools_schema,

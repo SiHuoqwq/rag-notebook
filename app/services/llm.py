@@ -7,7 +7,7 @@ class LLMService:
     def __init__(self):
         self.api_key = settings.deepseek_api_key
         self.base_url = settings.deepseek_base_url
-        self.model = "deepseek-chat"
+        self.model = "deepseek-v4-pro"
         self._client: httpx.AsyncClient | None = None
 
     async def _get_client(self) -> httpx.AsyncClient:
