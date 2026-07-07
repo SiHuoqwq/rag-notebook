@@ -89,3 +89,29 @@ async def ask_stream(request: AskRequest):
             "X-Accel-Buffering": "no",
         },
     )
+
+
+# Agent endpoints
+from app.services.agent import AgentService
+
+agent = AgentService()
+
+
+@router.post("/agent")
+async def agent_chat(request: AskRequest):
+    answer = await agent.run(request.question)
+    return {"answer": answer, "question": request.question}
+
+
+@router.post("/agent/stream")
+async def agent_chat_stream(request: AskRequest):
+    async def generate():
+        yield await sse_event("thinking", {"msg": "Agent 正在分析你的需求..."})
+        answer = await agent.run(request.question)
+        yield await sse_event("done", {"answer": answer})
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )
