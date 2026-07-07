@@ -30,7 +30,7 @@ AI 驱动的个人知识管理工具，基于 RAG（检索增强生成）架构�
 ### 安装运行
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/rag-notebook.git
+git clone https://github.com/SiHuoqwq/rag-notebook.git
 cd rag-notebook
 python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
