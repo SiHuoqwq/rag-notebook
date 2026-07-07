@@ -11,27 +11,27 @@ from app.db.vector_store import VectorStore
 from app.models.schemas import DocumentUploadResponse, DocumentItem, DocumentListResponse, DeleteResponse
 from app.config import settings
 
-router = APIRouter(prefix="/api/v1/documents", tags=["documents"])
+router = APIRouter(prefix="/api/v1/documents", tags=["📄 文档管理"])
 
 embedder = DeepSeekEmbedder()
 vector_store = VectorStore()
 
 
-@router.post("/upload", response_model=DocumentUploadResponse)
-async def upload_document(file: UploadFile = File(...)):
+@router.post("/upload", response_model=DocumentUploadResponse, summary="上传文档")
+async def upload_document(file: UploadFile = File(..., description="选择要上传的文件（支持 PDF/DOCX/MD/TXT）")):
     if not file.filename:
-        raise HTTPException(400, "No filename provided")
+        raise HTTPException(400, "未提供文件名")
 
     suffix = Path(file.filename).suffix.lower()
     if suffix not in (".pdf", ".docx", ".md", ".txt"):
-        raise HTTPException(400, f"Unsupported format: {suffix}")
+        raise HTTPException(400, f"不支持的文件格式: {suffix}。支持: PDF、DOCX、MD、TXT")
 
     content = await file.read()
     text = parse_bytesio(file.filename, content)
 
     chunks = chunk_text(text, settings.chunk_size, settings.chunk_overlap)
     if not chunks:
-        raise HTTPException(400, "Document produced no chunks")
+        raise HTTPException(400, "文档内容为空，无法解析")
 
     embeddings = await embedder.embed_documents(chunks)
     doc_id = str(uuid.uuid4())
@@ -55,7 +55,7 @@ async def upload_document(file: UploadFile = File(...)):
     )
 
 
-@router.get("", response_model=DocumentListResponse)
+@router.get("", response_model=DocumentListResponse, summary="文档列表")
 async def list_documents():
     upload_dir = Path(settings.upload_dir)
     docs = []
@@ -72,7 +72,7 @@ async def list_documents():
     return DocumentListResponse(documents=docs, total=len(docs))
 
 
-@router.delete("/{doc_id}", response_model=DeleteResponse)
+@router.delete("/{doc_id}", response_model=DeleteResponse, summary="删除文档")
 async def delete_document(doc_id: str):
     vector_store.delete_by_ids([f"{doc_id}_{i}" for i in range(1000)])
     upload_dir = Path(settings.upload_dir)

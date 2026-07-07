@@ -5,7 +5,7 @@ from app.services.retriever import retriever
 from app.services.llm import LLMService
 from app.models.schemas import AskRequest, AskResponse, SourceItem
 
-router = APIRouter(prefix="/api/v1/qa", tags=["qa"])
+router = APIRouter(prefix="/api/v1/qa", tags=["💬 智能问答"])
 
 llm = LLMService()
 
@@ -29,8 +29,9 @@ async def sse_event(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json_module.dumps(data, ensure_ascii=False)}\n\n"
 
 
-@router.post("/ask", response_model=AskResponse)
+@router.post("/ask", response_model=AskResponse, summary="基础问答（一次性返回）")
 async def ask(request: AskRequest):
+    """向知识库提问，AI 会基于已上传的文档生成回答并附上引用来源。"""
     sources = await retriever.retrieve(request.question)
     if not sources:
         return AskResponse(
@@ -52,8 +53,9 @@ async def ask(request: AskRequest):
     )
 
 
-@router.post("/ask/stream")
+@router.post("/ask/stream", summary="流式问答（实时逐字输出）")
 async def ask_stream(request: AskRequest):
+    """向知识库提问，AI 会实时逐字输出回答，同时展示检索过程。"""
     async def generate():
         yield await sse_event("thinking", {"msg": "正在检索相关知识..."})
         sources = await retriever.retrieve(request.question)
@@ -97,14 +99,16 @@ from app.services.agent import AgentService
 agent = AgentService()
 
 
-@router.post("/agent")
+@router.post("/agent", summary="Agent 智能对话")
 async def agent_chat(request: AskRequest):
+    """让 AI Agent 自动选择工具来帮你管理知识库——搜索笔记、创建笔记、打标签等。"""
     answer = await agent.run(request.question)
     return {"answer": answer, "question": request.question}
 
 
-@router.post("/agent/stream")
+@router.post("/agent/stream", summary="Agent 流式对话")
 async def agent_chat_stream(request: AskRequest):
+    """Agent 智能对话的流式版本。"""
     async def generate():
         yield await sse_event("thinking", {"msg": "Agent 正在分析你的需求..."})
         answer = await agent.run(request.question)
