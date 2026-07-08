@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
-from app.api import documents, qa
+from app.api import documents, qa, conversations
 
 app = FastAPI(
     title="RAG NoteBook 智能笔记助手",
@@ -11,6 +11,7 @@ app = FastAPI(
 
 app.include_router(documents.router)
 app.include_router(qa.router)
+app.include_router(conversations.router)
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
