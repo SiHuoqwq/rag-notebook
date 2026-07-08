@@ -46,5 +46,9 @@ class VectorStore:
     def delete_by_ids(self, ids: list[str]) -> None:
         self._collection.delete(ids=ids)
 
+    def count_chunks_by_doc_id(self, doc_id: str) -> int:
+        result = self._collection.get(where={"doc_id": doc_id})
+        return len(result["ids"])
+
     def count(self) -> int:
         return self._collection.count()

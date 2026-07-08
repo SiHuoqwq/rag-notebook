@@ -66,7 +66,7 @@ async def list_documents():
                 docs.append(DocumentItem(
                     id=doc_id,
                     filename=f.name,
-                    chunk_count=0,
+                    chunk_count=vector_store.count_chunks_by_doc_id(doc_id),
                     created_at=str(f.stat().st_mtime),
                 ))
     return DocumentListResponse(documents=docs, total=len(docs))
