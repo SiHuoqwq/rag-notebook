@@ -1,3 +1,5 @@
+from typing import Optional
+
 from pydantic import BaseModel, Field
 
 
@@ -33,11 +35,51 @@ class SourceItem(BaseModel):
 
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=2000, description="你想问的问题")
+    conversation_id: Optional[str] = Field(default=None, description="对话ID，传入后问答将保存到该对话")
 
 
 class AskResponse(BaseModel):
     answer: str = Field(description="AI生成的回答")
     sources: list[SourceItem] = Field(description="参考来源列表")
+
+
+class ConversationCreate(BaseModel):
+    title: str = Field(default="新对话", description="对话标题")
+    mode: str = Field(default="stream", description="对话模式: ask/stream/agent")
+
+
+class ConversationItem(BaseModel):
+    id: str = Field(description="对话ID")
+    title: str = Field(description="对话标题")
+    mode: str = Field(description="对话模式")
+    created_at: str = Field(description="创建时间")
+    updated_at: str = Field(description="最后更新时间")
+
+
+class ConversationListResponse(BaseModel):
+    conversations: list[ConversationItem] = Field(description="对话列表")
+    total: int = Field(description="对话总数")
+
+
+class MessageItem(BaseModel):
+    id: str = Field(description="消息ID")
+    role: str = Field(description="角色: user/assistant")
+    content: str = Field(description="消息内容")
+    sources: list[SourceItem] = Field(default_factory=list, description="参考来源")
+    created_at: str = Field(description="创建时间")
+
+
+class ConversationDetail(BaseModel):
+    id: str = Field(description="对话ID")
+    title: str = Field(description="对话标题")
+    mode: str = Field(description="对话模式")
+    messages: list[MessageItem] = Field(description="消息列表")
+    created_at: str = Field(description="创建时间")
+    updated_at: str = Field(description="最后更新时间")
+
+
+class ConversationUpdate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200, description="新标题")
 
 
 class ErrorResponse(BaseModel):
