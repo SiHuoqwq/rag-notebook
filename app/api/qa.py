@@ -32,12 +32,15 @@ async def sse_event(event: str, data: dict) -> str:
 @router.post("/ask", response_model=AskResponse, summary="基础问答（一次性返回）")
 async def ask(request: AskRequest):
     """向知识库提问，AI 会基于已上传的文档生成回答并附上引用来源。"""
+    if request.conversation_id:
+        await _save_message(request.conversation_id, "user", request.question)
+
     sources = await retriever.retrieve(request.question)
     if not sources:
-        return AskResponse(
-            answer="知识库中暂无文档，请先上传一些文档。",
-            sources=[],
-        )
+        answer = "知识库中暂无文档，请先上传一些文档。"
+        if request.conversation_id:
+            await _save_message(request.conversation_id, "assistant", answer)
+        return AskResponse(answer=answer, sources=[])
 
     context = "\n\n---\n\n".join(
         f"[来源: {s['document_name']}]\n{s['content']}"
@@ -47,21 +50,28 @@ async def ask(request: AskRequest):
     messages = [{"role": "user", "content": RAG_PROMPT.format(context=context, question=request.question)}]
     answer = await llm.chat(messages)
 
-    return AskResponse(
-        answer=answer,
-        sources=[SourceItem(**s) for s in sources],
-    )
+    source_items = [SourceItem(**s) for s in sources]
+    if request.conversation_id:
+        await _save_message(request.conversation_id, "assistant", answer, [s.model_dump() for s in source_items])
+
+    return AskResponse(answer=answer, sources=source_items)
 
 
 @router.post("/ask/stream", summary="流式问答（实时逐字输出）")
 async def ask_stream(request: AskRequest):
     """向知识库提问，AI 会实时逐字输出回答，同时展示检索过程。"""
     async def generate():
+        if request.conversation_id:
+            await _save_message(request.conversation_id, "user", request.question)
+
         yield await sse_event("thinking", {"msg": "正在检索相关知识..."})
         sources = await retriever.retrieve(request.question)
 
         if not sources:
-            yield await sse_event("done", {"answer": "知识库中暂无文档，请先上传一些文档。", "sources": []})
+            answer = "知识库中暂无文档，请先上传一些文档。"
+            if request.conversation_id:
+                await _save_message(request.conversation_id, "assistant", answer)
+            yield await sse_event("done", {"answer": answer, "sources": []})
             return
 
         yield await sse_event("thinking", {"msg": f"检索完成，找到 {len(sources)} 条相关文档"})
@@ -74,12 +84,18 @@ async def ask_stream(request: AskRequest):
         messages = [{"role": "user", "content": RAG_PROMPT.format(context=context, question=request.question)}]
         yield await sse_event("thinking", {"msg": "正在生成回答..."})
 
+        full_answer = ""
         async for token in llm.chat_stream(messages):
+            full_answer += token
             yield await sse_event("token", {"text": token})
 
         source_items = []
         for s in sources:
             source_items.append({"document_name": s["document_name"], "content": s["content"][:200], "score": s["score"]})
+
+        if request.conversation_id:
+            await _save_message(request.conversation_id, "assistant", full_answer, source_items)
+
         yield await sse_event("done", {"sources": source_items})
 
     return StreamingResponse(
@@ -98,11 +114,51 @@ from app.services.agent import AgentService
 
 agent = AgentService()
 
+import json as _json
+from datetime import datetime, timezone as _timezone
+from app.db.database import SessionLocal, ConversationModel, MessageModel
+from app.services.llm import LLMService as _LLMService
+
+
+_title_llm = _LLMService()
+
+
+async def _save_message(conv_id: str, role: str, content: str, sources: list | None = None):
+    """Save a message to a conversation and update its timestamp."""
+    db = SessionLocal()
+    try:
+        msg = MessageModel(
+            conversation_id=conv_id,
+            role=role,
+            content=content,
+            sources=sources or [],
+            created_at=datetime.now(_timezone.utc),
+        )
+        db.add(msg)
+        conv = db.query(ConversationModel).filter(ConversationModel.id == conv_id).first()
+        if conv:
+            conv.updated_at = datetime.now(_timezone.utc)
+            if conv.title == "新对话" and role == "user":
+                try:
+                    title = await _title_llm.chat([
+                        {"role": "user", "content": f"根据以下问题，生成一个8字以内的简短对话标题，只输出标题本身，不要任何其他内容：\n{content}"}
+                    ], temperature=0.3)
+                    conv.title = title.strip()[:20]
+                except Exception:
+                    pass
+        db.commit()
+    finally:
+        db.close()
+
 
 @router.post("/agent", summary="Agent 智能对话")
 async def agent_chat(request: AskRequest):
     """让 AI Agent 自动选择工具来帮你管理知识库——搜索笔记、创建笔记、打标签等。"""
+    if request.conversation_id:
+        await _save_message(request.conversation_id, "user", request.question)
     answer = await agent.run(request.question)
+    if request.conversation_id:
+        await _save_message(request.conversation_id, "assistant", answer)
     return {"answer": answer, "question": request.question}
 
 
