@@ -54,5 +54,5 @@ class LLMService:
                         break
                     chunk = json.loads(data)
                     delta = chunk["choices"][0].get("delta", {})
-                    if "content" in delta:
+                    if "content" in delta and delta["content"]:
                         yield delta["content"]

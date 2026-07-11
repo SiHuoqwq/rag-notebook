@@ -1,5 +1,5 @@
-from sentence_transformers import SentenceTransformer
 from app.config import settings
+from sentence_transformers import SentenceTransformer
 
 
 class DeepSeekEmbedder:

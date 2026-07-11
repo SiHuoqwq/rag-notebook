@@ -159,13 +159,10 @@ async function handleStream(q, status) {
               var data = JSON.parse(nextLine.slice(6));
               if (evt === 'token') {
                 rawAnswer += data.text;
-                if (typeof marked !== 'undefined') {
-                  bubble.innerHTML = marked.parse(rawAnswer);
-                } else {
-                  bubble.textContent += data.text;
-                }
+                bubble.textContent = rawAnswer;
               }
               if (evt === 'done') { sourceItems = data.sources || []; status.textContent = ''; }
+              if (evt === 'error') { bubble.classList.remove('streaming-cursor'); bubble.textContent = '抱歉，请求失败：' + data.message; status.textContent = ''; return; }
               if (data.msg) status.textContent = data.msg;
             } catch(e) {}
             i++;
@@ -174,10 +171,10 @@ async function handleStream(q, status) {
       }
     }
     bubble.classList.remove('streaming-cursor');
+    if (typeof marked !== 'undefined') {
+      bubble.innerHTML = marked.parse(rawAnswer);
+    }
     if (sourceItems.length) {
-      if (typeof marked !== 'undefined') {
-        bubble.innerHTML = marked.parse(rawAnswer);
-      }
       addSources(div, sourceItems);
     }
   } catch(e) {

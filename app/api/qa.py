@@ -85,16 +85,23 @@ async def ask_stream(request: AskRequest):
         yield await sse_event("thinking", {"msg": "正在生成回答..."})
 
         full_answer = ""
-        async for token in llm.chat_stream(messages):
-            full_answer += token
-            yield await sse_event("token", {"text": token})
+        try:
+            async for token in llm.chat_stream(messages):
+                full_answer += token
+                yield await sse_event("token", {"text": token})
+        except Exception as e:
+            yield await sse_event("error", {"message": f"LLM 调用失败: {str(e)}"})
+            return
 
         source_items = []
         for s in sources:
             source_items.append({"document_name": s["document_name"], "content": s["content"][:200], "score": s["score"]})
 
-        if request.conversation_id:
-            await _save_message(request.conversation_id, "assistant", full_answer, source_items)
+        try:
+            if request.conversation_id:
+                await _save_message(request.conversation_id, "assistant", full_answer, source_items)
+        except Exception:
+            pass
 
         yield await sse_event("done", {"sources": source_items})
 

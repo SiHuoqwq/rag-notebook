@@ -82,7 +82,7 @@ class AgentService:
                     "parameters": {
                         "type": "object",
                         "properties": {
-                            k: {"type": "string", "description": v}
+                            k: {"type": "string", "description": v.description or ""}
                             for k, v in t.args_schema.model_fields.items()
                         } if hasattr(t, "args_schema") and t.args_schema else {},
                         "required": [],

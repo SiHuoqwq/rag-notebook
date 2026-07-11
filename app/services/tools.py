@@ -1,4 +1,5 @@
 import asyncio
+import concurrent.futures
 import uuid
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
@@ -16,6 +17,18 @@ embedder = DeepSeekEmbedder()
 tagging = TaggingService()
 
 
+def _run_async(coro):
+    """安全地在同步代码中运行异步协程，兼容嵌套事件循环。"""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return _run_async(coro)
+    else:
+        with concurrent.futures.ThreadPoolExecutor() as executor:
+            future = executor.submit(asyncio.run, coro)
+            return future.result()
+
+
 def _get_db() -> Session:
     return SessionLocal()
 
@@ -23,7 +36,7 @@ def _get_db() -> Session:
 @tool
 def search_notes(query: str) -> str:
     """语义搜索笔记内容。输入自然语言查询，返回相关笔记摘要。"""
-    sources = asyncio.run(retriever.retrieve(query, k=5))
+    sources = _run_async(retriever.retrieve(query, k=5))
     if not sources:
         return "未找到相关笔记。"
     lines = ["找到以下相关笔记:"]
@@ -36,7 +49,7 @@ def search_notes(query: str) -> str:
 def create_note(title: str, content: str) -> str:
     """创建新笔记。输入标题和内容，自动生成标签并保存到知识库。"""
     db = _get_db()
-    tags = asyncio.run(tagging.generate_tags(title, content))
+    tags = _run_async(tagging.generate_tags(title, content))
     note_id = str(uuid.uuid4())
     note = NoteModel(
         id=note_id,
@@ -51,7 +64,7 @@ def create_note(title: str, content: str) -> str:
     # 向量双写
     chunks = chunk_text(content)
     if chunks:
-        embeddings = asyncio.run(embedder.embed_documents(chunks))
+        embeddings = _run_async(embedder.embed_documents(chunks))
         metadatas = [{"source": title, "note_id": note_id, "chunk_index": i, "tags": ",".join(tags)} for i in range(len(chunks))]
         chunk_ids = [f"note_{note_id}_{i}" for i in range(len(chunks))]
         vector_store.add_documents(chunks, embeddings, metadatas, chunk_ids)
@@ -75,7 +88,7 @@ def update_note(note_id: str, title: str = "", content: str = "") -> str:
         vector_store.delete_by_ids([f"note_{note_id}_{i}" for i in range(1000)])
         chunks = chunk_text(content)
         if chunks:
-            embeddings = asyncio.run(embedder.embed_documents(chunks))
+            embeddings = _run_async(embedder.embed_documents(chunks))
             metadatas = [{"source": note.title, "note_id": note_id, "chunk_index": i, "tags": ",".join(note.tags or [])} for i in range(len(chunks))]
             chunk_ids = [f"note_{note_id}_{i}" for i in range(len(chunks))]
             vector_store.add_documents(chunks, embeddings, metadatas, chunk_ids)
@@ -127,7 +140,7 @@ def auto_tag(note_id: str) -> str:
     if not note:
         db.close()
         return f"未找到笔记 {note_id}"
-    tags = asyncio.run(tagging.generate_tags(note.title, note.content))
+    tags = _run_async(tagging.generate_tags(note.title, note.content))
     note.tags = tags
     note.updated_at = datetime.now(timezone.utc)
     db.commit()
@@ -145,7 +158,7 @@ def upload_document_tool(filepath: str) -> str:
     chunks = chunk_text(content)
     if not chunks:
         return "文档无法解析"
-    embeddings = asyncio.run(embedder.embed_documents(chunks))
+    embeddings = _run_async(embedder.embed_documents(chunks))
     doc_id = str(uuid.uuid4())
     metadatas = [{"source": filename, "doc_id": doc_id, "chunk_index": i} for i in range(len(chunks))]
     chunk_ids = [f"{doc_id}_{i}" for i in range(len(chunks))]
@@ -158,13 +171,13 @@ def qa_knowledge(question: str) -> str:
     """基于知识库的智能问答。输入问题，返回基于知识库的答案。"""
     from app.services.llm import LLMService
     llm = LLMService()
-    sources = asyncio.run(retriever.retrieve(question, k=5))
+    sources = _run_async(retriever.retrieve(question, k=5))
     if not sources:
         return "知识库中暂无相关信息"
     context = "\n\n---\n\n".join(f"[{s['document_name']}]\n{s['content']}" for s in sources)
     prompt = f"基于以下参考文档回答问题：\n\n{context}\n\n问题: {question}\n\n回答:"
     messages = [{"role": "user", "content": prompt}]
-    answer = asyncio.run(llm.chat(messages))
+    answer = _run_async(llm.chat(messages))
     return answer
 
 
